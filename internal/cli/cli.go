@@ -70,7 +70,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		if !risk.NeedsDiff(file) {
 			continue
 		}
-		diff, err := gitx.DiffFile(*repo, *base, *head, file.Path)
+		diff, err := gitx.DiffFile(*repo, *base, *head, file.OldPath, file.Path)
 		if err != nil {
 			fmt.Fprintln(stderr, "diffbrief:", err)
 			return 1

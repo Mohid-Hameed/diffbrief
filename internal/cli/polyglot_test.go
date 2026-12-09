@@ -205,3 +205,49 @@ package b
 		t.Errorf("test-deleted missing:\n%s", out)
 	}
 }
+
+const renamedManifestHistory = `-- commit: initial --
+-- file: requirements.txt --
+flask==2.0
+requests>=2.31
+click==8.1
+-- tag: base --
+-- commit: move manifest --
+-- delete: requirements.txt --
+-- file: app/requirements.txt --
+flask==2.0
+requests>=2.31
+click==8.1
+`
+
+func TestRenamedManifestWithoutEditsIsNotNewDependency(t *testing.T) {
+	repo := buildRepo(t, renamedManifestHistory)
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base", "--fail-on-risk")
+	if code != 0 {
+		t.Fatalf("exit %d, stdout %q, stderr %q", code, out, stderr)
+	}
+	if strings.Contains(out, "new-dependency") {
+		t.Errorf("pure rename flagged a dependency:\n%s", out)
+	}
+}
+
+func TestRenamedManifestFlagsOnlyTheAddedRequirement(t *testing.T) {
+	repo := buildRepo(t, renamedManifestHistory+"rich==13.0\n")
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, "RISK new-dependency app/requirements.txt") || !strings.Contains(out, "rich==13.0") {
+		t.Errorf("added requirement not flagged:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.HasPrefix(line, "RISK new-dependency") {
+			continue
+		}
+		for _, existing := range []string{"flask", "requests", "click"} {
+			if strings.Contains(line, existing) {
+				t.Errorf("existing requirement %s flagged: %s", existing, line)
+			}
+		}
+	}
+}

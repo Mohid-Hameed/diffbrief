@@ -194,7 +194,7 @@ require (
 	g/g v1.0.0
 )
 `)
-	diff, err := DiffFile(repo, "base", "HEAD", "go.mod")
+	diff, err := DiffFile(repo, "base", "HEAD", "", "go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ require (
 }
 
 func TestDiffFileRejectsOptionLikeRef(t *testing.T) {
-	if _, err := DiffFile(t.TempDir(), "--output=x", "HEAD", "go.mod"); err == nil {
+	if _, err := DiffFile(t.TempDir(), "--output=x", "HEAD", "", "go.mod"); err == nil {
 		t.Fatal("expected an error for a ref starting with '-'")
 	}
 }
