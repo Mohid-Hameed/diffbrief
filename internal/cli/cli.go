@@ -2,10 +2,12 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
 	"diffbrief/internal/cluster"
 	"diffbrief/internal/gitx"
@@ -16,7 +18,7 @@ import (
 const version = "0.1.0-dev"
 
 const usage = `usage: diffbrief [--repo DIR] --base REF [--head REF] [--history N] [--cochange J]
-                  [--fail-on-risk]
+                  [--fail-on-risk] [--format text|md|json] [--out FILE]
        diffbrief --version
 
 Turn a git range into a short review brief.
@@ -37,6 +39,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	historyLen := flags.Int("history", 200, "number of commits before base to scan for co-changes")
 	coChange := flags.Float64("cochange", 0.5, "minimum co-change Jaccard score in (0, 1] that links two files")
 	failOnRisk := flags.Bool("fail-on-risk", false, "exit with code 1 when any risk flag fires")
+	format := flags.String("format", "text", "report format: text, md or json")
+	outPath := flags.String("out", "", "write the report to FILE instead of stdout")
 	showVersion := flags.Bool("version", false, "print the version and exit")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -76,6 +80,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	var writeReport func(io.Writer, report.Brief) error
+	switch *format {
+	case "text":
+		writeReport = func(out io.Writer, brief report.Brief) error { report.WriteText(out, brief); return nil }
+	case "md":
+		writeReport = func(out io.Writer, brief report.Brief) error { report.WriteMarkdown(out, brief); return nil }
+	case "json":
+		writeReport = report.WriteJSON
+	default:
+		fmt.Fprintf(stderr, "diffbrief: unknown --format %q (want text, md or json)\n", *format)
+		flags.Usage()
+		return 2
+	}
+
 	files, err := gitx.ChangedFiles(*repo, *base, *head)
 	if err != nil {
 		fmt.Fprintln(stderr, "diffbrief:", err)
@@ -100,9 +118,26 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	riskFlags := risk.Check(files, diffs)
 	brief := report.NewBrief(*base+".."+*head, files, cluster.Build(files, history, *coChange), riskFlags)
-	report.WriteText(stdout, brief)
+	if err := emit(stdout, *outPath, brief, writeReport); err != nil {
+		fmt.Fprintln(stderr, "diffbrief:", err)
+		return 1
+	}
 	if *failOnRisk && len(riskFlags) > 0 {
 		return 1
 	}
 	return 0
+}
+
+// emit renders into memory first so a failed render never leaves a
+// truncated file behind.
+func emit(stdout io.Writer, outPath string, brief report.Brief, write func(io.Writer, report.Brief) error) error {
+	var rendered bytes.Buffer
+	if err := write(&rendered, brief); err != nil {
+		return err
+	}
+	if outPath == "" {
+		_, err := stdout.Write(rendered.Bytes())
+		return err
+	}
+	return os.WriteFile(outPath, rendered.Bytes(), 0o644)
 }
