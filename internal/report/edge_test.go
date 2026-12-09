@@ -42,6 +42,20 @@ func TestMarkdownClusterWithNoFilesStillRenders(t *testing.T) {
 	}
 }
 
+func TestMarkdownShowsCoChangeLinkAfterClusterTable(t *testing.T) {
+	group := cluster.Cluster{
+		Label: "api",
+		Files: []gitx.ChangedFile{{Path: "api/a.go", Status: "M"}},
+		Links: []cluster.Link{{A: "api/a.go", B: "web/b.go", Shared: 3, Commits: 4}},
+	}
+	var out bytes.Buffer
+	WriteMarkdown(&out, NewBrief("a..b", nil, []cluster.Cluster{group}, nil))
+	want := "| M | api/a.go | 0 | 0 |\n\nLinked: `api/a.go` <-> `web/b.go` (co-changed in 3 of 4 commits)\n"
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("link line missing or misplaced:\n%s", out.String())
+	}
+}
+
 func TestMarkdownFlagListHasOneBulletPerFlag(t *testing.T) {
 	flags := []risk.Flag{
 		{Rule: "ci-changed", Path: "a b/ü.yml", Reason: "r1"},

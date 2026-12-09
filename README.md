@@ -28,6 +28,8 @@ Sample `--format md` output:
 | M | api/handler.go | 30 | 4 |
 | R | api/router.go -> api/routes.go | 5 | 1 |
 
+Linked: `api/handler.go` <-> `api/routes.go` (co-changed in 3 of 4 commits)
+
 ### assets
 
 | Status | File | + | - |

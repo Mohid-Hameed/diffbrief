@@ -26,6 +26,9 @@ func WriteMarkdown(out io.Writer, brief Brief) {
 			}
 			fmt.Fprintf(out, "| %s | %s | %s | %s |\n", file.Status, escapeTableCell(path), added, deleted)
 		}
+		for _, link := range group.Links {
+			fmt.Fprintf(out, "\nLinked: `%s` <-> `%s` (co-changed in %d of %d commits)\n", link.A, link.B, link.Shared, link.Commits)
+		}
 	}
 
 	fmt.Fprintf(out, "\n## Risk flags\n\n")
