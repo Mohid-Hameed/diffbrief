@@ -55,3 +55,19 @@ diffbrief reads `.diffbrief.json` from the repository root, or the file given wi
 - `cochange_threshold`: Jaccard score from above 0 up to 1 at which two files in different directories are linked.
 
 Globs support `*`, `?`, character classes and `**` for any number of directories.
+
+## Writing hooks
+
+`--hook "CMD ARGS"` runs a local command after the brief is built, for example a script that asks a local model to comment on it. The command line is split on whitespace and started directly, without a shell, so quotes and pipes are not interpreted. `--hook-timeout` sets the time limit (default `30s`).
+
+- **Input:** the command runs in the repository directory and receives the brief on stdin as the same JSON that `--format json` prints (schema `version: 1`: `range`, `totals`, `clusters`, `flags`). `hook_output` is empty in the input.
+- **Output:** whatever the command writes to stdout, up to 64 KB (the rest is dropped), appears under "Notes from hook" in `text` and `md` output and in the `hook_output` field of `json` output.
+- **Failure:** if the command cannot start, exits non-zero or runs past the timeout, diffbrief prints a warning with the command's stderr to stderr and renders the brief without notes. The exit code is not changed by a hook failure.
+
+`examples/hooks/countfiles/main.go` is a complete hook in about 30 lines. It prints `hook: N files in M clusters`:
+
+```
+diffbrief --base main --hook "go run ./examples/hooks/countfiles"
+```
+
+Because the hook runs in the repository being reviewed, a relative path like the one above only works when that repository contains the hook. Otherwise build the hook once (`go build -o /usr/local/bin/countfiles ./examples/hooks/countfiles`) and pass its absolute path.
