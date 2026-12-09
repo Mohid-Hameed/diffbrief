@@ -9,6 +9,7 @@ import (
 
 	"diffbrief/internal/cluster"
 	"diffbrief/internal/gitx"
+	"diffbrief/internal/report"
 	"diffbrief/internal/risk"
 )
 
@@ -98,47 +99,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	riskFlags := risk.Check(files, diffs)
-	printSummary(stdout, *base+".."+*head, files, cluster.Build(files, history, *coChange))
-	printRiskFlags(stdout, riskFlags)
+	brief := report.NewBrief(*base+".."+*head, files, cluster.Build(files, history, *coChange), riskFlags)
+	report.WriteText(stdout, brief)
 	if *failOnRisk && len(riskFlags) > 0 {
 		return 1
 	}
 	return 0
-}
-
-func printRiskFlags(out io.Writer, riskFlags []risk.Flag) {
-	if len(riskFlags) == 0 {
-		return
-	}
-	fmt.Fprintf(out, "\nRisk flags\n")
-	for _, flag := range riskFlags {
-		fmt.Fprintf(out, "RISK %s %s: %s\n", flag.Rule, flag.Path, flag.Reason)
-	}
-}
-
-func printSummary(out io.Writer, rangeSpec string, files []gitx.ChangedFile, clusters []cluster.Cluster) {
-	var added, deleted int
-	for _, file := range files {
-		added += file.Added
-		deleted += file.Deleted
-	}
-	fmt.Fprintf(out, "Range: %s\n", rangeSpec)
-	fmt.Fprintf(out, "%d files changed (+%d -%d)\n", len(files), added, deleted)
-	for i, group := range clusters {
-		fmt.Fprintf(out, "\nCluster %d: %s (+%d -%d)\n", i+1, group.Label, group.Added, group.Deleted)
-		for _, file := range group.Files {
-			path := file.Path
-			if file.OldPath != "" {
-				path = file.OldPath + " -> " + file.Path
-			}
-			counts := fmt.Sprintf("+%d -%d", file.Added, file.Deleted)
-			if file.Binary {
-				counts = "binary"
-			}
-			fmt.Fprintf(out, "  %s  %s  %s\n", file.Status, path, counts)
-		}
-		for _, link := range group.Links {
-			fmt.Fprintf(out, "  linked: %s <-> %s (co-changed in %d of %d commits)\n", link.A, link.B, link.Shared, link.Commits)
-		}
-	}
 }
