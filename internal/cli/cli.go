@@ -8,11 +8,12 @@ import (
 	"io"
 
 	"diffbrief/internal/gitx"
+	"diffbrief/internal/risk"
 )
 
 const version = "0.1.0-dev"
 
-const usage = `usage: diffbrief [--repo DIR] --base REF [--head REF]
+const usage = `usage: diffbrief [--repo DIR] --base REF [--head REF] [--fail-on-risk]
        diffbrief --version
 
 Turn a git range into a short review brief.
@@ -30,6 +31,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	repo := flags.String("repo", ".", "path to the git repository")
 	base := flags.String("base", "", "base ref of the range (required)")
 	head := flags.String("head", "HEAD", "head ref of the range")
+	failOnRisk := flags.Bool("fail-on-risk", false, "exit with code 1 when any risk flag fires")
 	showVersion := flags.Bool("version", false, "print the version and exit")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -52,13 +54,46 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	if *head == "" {
+		fmt.Fprintln(stderr, "diffbrief: --head must not be empty")
+		flags.Usage()
+		return 2
+	}
+
 	files, err := gitx.ChangedFiles(*repo, *base, *head)
 	if err != nil {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1
 	}
+	diffs := map[string]string{}
+	for _, file := range files {
+		if !risk.NeedsDiff(file) {
+			continue
+		}
+		diff, err := gitx.DiffFile(*repo, *base, *head, file.OldPath, file.Path)
+		if err != nil {
+			fmt.Fprintln(stderr, "diffbrief:", err)
+			return 1
+		}
+		diffs[file.Path] = diff
+	}
+	riskFlags := risk.Check(files, diffs)
 	printSummary(stdout, *base+".."+*head, files)
+	printRiskFlags(stdout, riskFlags)
+	if *failOnRisk && len(riskFlags) > 0 {
+		return 1
+	}
 	return 0
+}
+
+func printRiskFlags(out io.Writer, riskFlags []risk.Flag) {
+	if len(riskFlags) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "\nRisk flags\n")
+	for _, flag := range riskFlags {
+		fmt.Fprintf(out, "RISK %s %s: %s\n", flag.Rule, flag.Path, flag.Reason)
+	}
 }
 
 func printSummary(out io.Writer, rangeSpec string, files []gitx.ChangedFile) {

@@ -31,11 +31,8 @@ func Run(repo string, args ...string) (string, error) {
 // ChangedFiles returns the files changed between base and head, with
 // renames detected, ordered by path as git reports them.
 func ChangedFiles(repo, base, head string) ([]ChangedFile, error) {
-	// A leading dash would be parsed by git as an option such as --output=FILE.
-	for _, ref := range []string{base, head} {
-		if strings.HasPrefix(ref, "-") {
-			return nil, fmt.Errorf("invalid ref %q: must not start with '-'", ref)
-		}
+	if err := rejectOptionLikeRefs(base, head); err != nil {
+		return nil, err
 	}
 	// Three dots diff against the merge-base, so commits that landed on base
 	// after the branch point are not shown as reverted by the branch.
@@ -72,4 +69,35 @@ func ChangedFiles(repo, base, head string) ([]ChangedFile, error) {
 		files[index].Binary = count.Binary
 	}
 	return files, nil
+}
+
+// DiffFile returns the unified diff of one file between the merge-base of
+// base and head, and head. The diff carries the whole file as context so
+// parsers can tell which section of a manifest a changed line sits in.
+// For a renamed or copied file, oldPath must be the source path: git can only
+// pair the two sides when both paths are in the pathspec, otherwise the whole
+// file shows up as added. oldPath is empty for other statuses.
+func DiffFile(repo, base, head, oldPath, path string) (string, error) {
+	if err := rejectOptionLikeRefs(base, head); err != nil {
+		return "", err
+	}
+	// --literal-pathspecs stops names such as ":(top)x" or "*.go" being
+	// treated as pathspec magic.
+	args := []string{"--literal-pathspecs", "diff", "--no-ext-diff", "--no-color",
+		"-M", "-C", "--unified=1000000", base + "..." + head, "--"}
+	if oldPath != "" && oldPath != path {
+		args = append(args, oldPath)
+	}
+	args = append(args, path)
+	return Run(repo, args...)
+}
+
+// rejectOptionLikeRefs refuses refs git would parse as options such as --output=FILE.
+func rejectOptionLikeRefs(refs ...string) error {
+	for _, ref := range refs {
+		if strings.HasPrefix(ref, "-") {
+			return fmt.Errorf("invalid ref %q: must not start with '-'", ref)
+		}
+	}
+	return nil
 }
