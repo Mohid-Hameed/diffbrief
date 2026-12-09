@@ -86,6 +86,8 @@ func WriteJSON(out io.Writer, brief Brief) error {
 	}
 
 	encoder := json.NewEncoder(out)
+	// Paths with <, > or & stay readable instead of becoming < escapes.
+	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(doc)
 }

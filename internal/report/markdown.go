@@ -38,7 +38,9 @@ func WriteMarkdown(out io.Writer, brief Brief) {
 	}
 }
 
-// escapeTableCell keeps a path containing "|" from splitting a table row.
+// escapeTableCell keeps a path containing "|" or a line break from splitting
+// a table row. Line breaks are shown as visible \n and \r so the path stays
+// recognizable.
 func escapeTableCell(text string) string {
-	return strings.ReplaceAll(text, "|", `\|`)
+	return strings.NewReplacer("|", `\|`, "\n", `\n`, "\r", `\r`).Replace(text)
 }
