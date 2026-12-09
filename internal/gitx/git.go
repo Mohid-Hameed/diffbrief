@@ -12,8 +12,7 @@ import (
 // Run executes git in repo and returns its standard output. On failure the
 // error carries the command line and git's own stderr message.
 func Run(repo string, args ...string) (string, error) {
-	// core.quotepath=false keeps non-ASCII paths unescaped in diff output.
-	fullArgs := append([]string{"-C", repo, "-c", "core.quotepath=false"}, args...)
+	fullArgs := append([]string{"-C", repo}, args...)
 	cmd := exec.Command("git", fullArgs...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -38,12 +37,16 @@ func ChangedFiles(repo, base, head string) ([]ChangedFile, error) {
 			return nil, fmt.Errorf("invalid ref %q: must not start with '-'", ref)
 		}
 	}
-	rangeSpec := base + ".." + head
-	statusOutput, err := Run(repo, "diff", "--name-status", "-M", rangeSpec)
+	// Three dots diff against the merge-base, so commits that landed on base
+	// after the branch point are not shown as reverted by the branch.
+	rangeSpec := base + "..." + head
+	// --no-ext-diff and --no-color keep user config from altering the output;
+	// -z avoids path quoting and the brace notation numstat uses for renames.
+	statusOutput, err := Run(repo, "diff", "--no-ext-diff", "--no-color", "-z", "--name-status", "-M", rangeSpec)
 	if err != nil {
 		return nil, err
 	}
-	numstatOutput, err := Run(repo, "diff", "--numstat", "-M", rangeSpec)
+	numstatOutput, err := Run(repo, "diff", "--no-ext-diff", "--no-color", "-z", "--numstat", "-M", rangeSpec)
 	if err != nil {
 		return nil, err
 	}

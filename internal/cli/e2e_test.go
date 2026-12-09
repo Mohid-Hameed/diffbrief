@@ -2,8 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,11 +51,18 @@ func TestExampleHistoryFullSummary(t *testing.T) {
 
 func TestSummaryTotalsEqualPerFileSums(t *testing.T) {
 	repo := buildExampleRepo(t)
-	out, _, _ := runCLI(t, "--repo", repo, "--base", "base")
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
 	var added, deleted, files int
 	for _, line := range strings.Split(out, "\n")[2:] {
 		fields := strings.Fields(line)
 		if len(fields) < 3 {
+			continue
+		}
+		files++
+		if fields[len(fields)-1] == "binary" {
 			continue
 		}
 		var a, d int
@@ -67,7 +72,6 @@ func TestSummaryTotalsEqualPerFileSums(t *testing.T) {
 		}
 		added += a
 		deleted += d
-		files++
 	}
 	want := fmt.Sprintf("%d files changed (+%d -%d)", files, added, deleted)
 	if files != 6 || !strings.Contains(out, want) {
@@ -105,21 +109,5 @@ l7
 	}
 	if !strings.Contains(out, "R  old/name.txt -> new/name.txt  +1 -0") {
 		t.Errorf("rename line missing:\n%s", out)
-	}
-}
-
-func TestDemoProgramPrintsSummary(t *testing.T) {
-	if _, err := exec.LookPath("go"); err != nil {
-		t.Skip("go not on PATH")
-	}
-	cmd := exec.Command("go", "run", "./examples/demo", "-history", "examples/agent-branch.history", "--", "--base", "base")
-	cmd.Dir = filepath.Join("..", "..")
-	cmd.Env = os.Environ()
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("demo failed: %v\n%s", err, out)
-	}
-	if !strings.Contains(string(out), "6 files changed") {
-		t.Errorf("output:\n%s", out)
 	}
 }

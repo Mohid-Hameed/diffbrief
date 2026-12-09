@@ -1,6 +1,8 @@
 package gitx
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -84,5 +86,78 @@ func TestRunReportsGitFailure(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "rev-parse --verify no-such-ref") {
 		t.Errorf("error %q does not name the git command", err)
+	}
+}
+
+func TestChangedFilesDiffsAgainstMergeBase(t *testing.T) {
+	repo := buildRepo(t, `-- commit: initial --
+-- file: shared.txt --
+one
+-- tag: fork --
+-- commit: branch work --
+-- file: feature.txt --
+feature
+-- tag: feature --
+`)
+	// Move main forward after the branch point, as a merged PR would.
+	for _, args := range [][]string{
+		{"checkout", "-q", "-b", "main-moved", "fork"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "noop"},
+	} {
+		if _, err := Run(repo, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(repo, "mainonly.txt"), []byte("m\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add", "mainonly.txt"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "main change"},
+	} {
+		if _, err := Run(repo, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ChangedFiles(repo, "main-moved", "feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ChangedFile{{Path: "feature.txt", Status: "A", Added: 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestChangedFilesWithTabAndQuoteInPath(t *testing.T) {
+	repo := buildRepo(t, `-- commit: initial --
+-- file: keep.txt --
+one
+-- tag: base --
+-- commit: odd names --
+-- file: we"ird.txt --
+x
+`)
+	if err := os.WriteFile(filepath.Join(repo, "tab\tname.txt"), []byte("t\n"), 0o644); err != nil {
+		t.Skipf("filesystem rejects tab in file name: %v", err)
+	}
+	for _, args := range [][]string{
+		{"add", "-A"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "tab"},
+	} {
+		if _, err := Run(repo, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ChangedFiles(repo, "base", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ChangedFile{
+		{Path: "tab\tname.txt", Status: "A", Added: 1},
+		{Path: "we\"ird.txt", Status: "A", Added: 1},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }

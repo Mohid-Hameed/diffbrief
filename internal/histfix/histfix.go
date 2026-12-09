@@ -182,7 +182,7 @@ func runGit(dir string, when time.Time, args ...string) error {
 	// GIT_CONFIG_GLOBAL and GIT_CONFIG_NOSYSTEM keep the host's git config
 	// (signing, hooks, default branch) from changing the fixture.
 	cmd.Env = append(os.Environ(),
-		"GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_AUTHOR_DATE="+stamp,
 		"GIT_COMMITTER_DATE="+stamp,
