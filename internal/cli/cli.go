@@ -54,6 +54,12 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	if *head == "" {
+		fmt.Fprintln(stderr, "diffbrief: --head must not be empty")
+		flags.Usage()
+		return 2
+	}
+
 	files, err := gitx.ChangedFiles(*repo, *base, *head)
 	if err != nil {
 		fmt.Fprintln(stderr, "diffbrief:", err)
