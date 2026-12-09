@@ -28,7 +28,8 @@ func TestExampleHistoryFullSummary(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	summary, _, _ := strings.Cut(out, "\nRisk flags\n")
+	lines := strings.Split(strings.TrimSuffix(summary, "\n"), "\n")
 	if len(lines) != 8 {
 		t.Fatalf("want 8 lines, got %d:\n%s", len(lines), out)
 	}
@@ -56,7 +57,8 @@ func TestSummaryTotalsEqualPerFileSums(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
 	var added, deleted, files int
-	for _, line := range strings.Split(out, "\n")[2:] {
+	summary, _, _ := strings.Cut(out, "\nRisk flags\n")
+	for _, line := range strings.Split(summary, "\n")[2:] {
 		fields := strings.Fields(line)
 		if len(fields) < 3 {
 			continue
@@ -109,5 +111,49 @@ l7
 	}
 	if !strings.Contains(out, "R  old/name.txt -> new/name.txt  +1 -0") {
 		t.Errorf("rename line missing:\n%s", out)
+	}
+}
+
+func TestExampleHistoryRiskFlags(t *testing.T) {
+	repo := buildExampleRepo(t)
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	_, section, found := strings.Cut(out, "\nRisk flags\n")
+	if !found {
+		t.Fatalf("no Risk flags section in:\n%s", out)
+	}
+	want := []string{
+		"RISK ci-changed .github/workflows/ci.yml: CI configuration changed",
+		"RISK new-dependency go.mod: new requirement: require github.com/hashicorp/golang-lru/v2 v2.0.7",
+		"RISK test-deleted internal/store/store_test.go: test file deleted",
+		"RISK test-missing internal/api/handler.go: changed without a test change in internal/api",
+		"RISK test-missing internal/web/routes.go: changed without a test change in internal/web",
+	}
+	if got := strings.Split(strings.TrimSuffix(section, "\n"), "\n"); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("flags =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestFailOnRiskExitsOne(t *testing.T) {
+	repo := buildExampleRepo(t)
+	out, _, code := runCLI(t, "--repo", repo, "--base", "base", "--fail-on-risk")
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+	if !strings.Contains(out, "RISK test-deleted") {
+		t.Errorf("flags should still print:\n%s", out)
+	}
+}
+
+func TestFailOnRiskPassesWithoutFlags(t *testing.T) {
+	repo := buildRepo(t, "-- commit: one --\n-- file: a.txt --\n1\n-- tag: base --\n-- commit: two --\n-- file: a.txt --\n2\n")
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base", "--fail-on-risk")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if strings.Contains(out, "Risk flags") {
+		t.Errorf("unexpected section:\n%s", out)
 	}
 }
