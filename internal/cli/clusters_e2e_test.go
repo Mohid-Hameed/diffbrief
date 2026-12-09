@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"os/exec"
 	"strings"
 	"testing"
 )
@@ -200,14 +199,15 @@ func TestRiskFlagsFollowAllClusters(t *testing.T) {
 	}
 }
 
-func TestDemoProgramPrintsClusters(t *testing.T) {
-	cmd := exec.Command("go", "run", "./examples/demo", "-history", "examples/agent-branch.history", "--", "--base", "base")
-	cmd.Dir = "../.."
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("demo failed: %v\n%s", err, out)
+// The demo program builds the example repo and calls cli.Run, so this covers
+// the same path in-process.
+func TestExampleHistoryPrintsClusters(t *testing.T) {
+	repo := buildExampleRepo(t)
+	out, stderr, code := runCLI(t, "--base", "base", "--repo", repo)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	if !strings.Contains(string(out), "Cluster 1:") || !strings.Contains(string(out), "linked: internal/api/handler.go <-> internal/web/routes.go") {
-		t.Errorf("demo output:\n%s", out)
+	if !strings.Contains(out, "Cluster 1:") || !strings.Contains(out, "linked: internal/api/handler.go <-> internal/web/routes.go") {
+		t.Errorf("output:\n%s", out)
 	}
 }

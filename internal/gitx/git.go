@@ -105,9 +105,11 @@ func LogBefore(repo, base string, n int) ([]Commit, error) {
 	if n == 0 {
 		return nil, nil
 	}
-	// quotepath=false keeps non-ASCII paths readable instead of octal-escaped.
-	output, err := Run(repo, "-c", "core.quotepath=false", "log", "--no-color", "--name-only",
-		"--format=%H%x00%s", "-n", strconv.Itoa(n), base, "--")
+	// -z prints paths verbatim; without it git quotes names containing quotes,
+	// backslashes or control characters, and they would never match the paths
+	// from ChangedFiles.
+	output, err := Run(repo, "log", "--no-color", "-z", "--name-only",
+		"--format="+LogFormat, "-n", strconv.Itoa(n), base, "--")
 	if err != nil {
 		return nil, err
 	}
