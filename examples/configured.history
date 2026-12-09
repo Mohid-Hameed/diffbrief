@@ -1,0 +1,38 @@
+-- commit: initial layout and config --
+-- file: .diffbrief.json --
+{
+  "ignore": ["docs/**"],
+  "disable_rules": ["ci-changed"]
+}
+-- file: go.mod --
+module example.com/shop
+
+go 1.22
+-- file: docs/usage.md --
+# Usage
+-- file: .github/workflows/ci.yml --
+name: ci
+on: [push]
+-- file: internal/api/handler.go --
+package api
+
+func List() []string { return nil }
+-- file: internal/api/handler_test.go --
+package api
+
+import "testing"
+
+func TestList(t *testing.T) {}
+-- tag: base --
+-- commit: edit docs, ci and handler --
+-- file: docs/usage.md --
+# Usage
+
+Run `shop serve`.
+-- file: .github/workflows/ci.yml --
+name: ci
+on: [push, pull_request]
+-- file: internal/api/handler.go --
+package api
+
+func List() []string { return []string{"a"} }

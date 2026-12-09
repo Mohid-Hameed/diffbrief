@@ -20,6 +20,8 @@ type jsonTotals struct {
 	Files   int `json:"files"`
 	Added   int `json:"added"`
 	Deleted int `json:"deleted"`
+	// Ignored is omitted when zero so briefs without ignore rules keep their shape.
+	Ignored int `json:"ignored,omitempty"`
 }
 
 type jsonCluster struct {

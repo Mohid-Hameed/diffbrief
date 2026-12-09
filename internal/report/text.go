@@ -8,7 +8,7 @@ import (
 // WriteText renders brief as plain text.
 func WriteText(out io.Writer, brief Brief) {
 	fmt.Fprintf(out, "Range: %s\n", brief.Range)
-	fmt.Fprintf(out, "%d files changed (+%d -%d)\n", brief.Totals.Files, brief.Totals.Added, brief.Totals.Deleted)
+	fmt.Fprintln(out, brief.Totals.summaryLine())
 	for i, group := range brief.Clusters {
 		fmt.Fprintf(out, "\nCluster %d: %s (+%d -%d)\n", i+1, group.Label, group.Added, group.Deleted)
 		for _, file := range group.Files {

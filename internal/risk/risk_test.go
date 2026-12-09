@@ -25,8 +25,8 @@ func TestIsTestFile(t *testing.T) {
 		"a/latest_test.go.txt": false,
 	}
 	for filePath, want := range cases {
-		if got := IsTestFile(filePath); got != want {
-			t.Errorf("IsTestFile(%q) = %v, want %v", filePath, got, want)
+		if got := isTestFile(defaults, filePath); got != want {
+			t.Errorf("isTestFile(%q) = %v, want %v", filePath, got, want)
 		}
 	}
 }
@@ -81,9 +81,9 @@ func TestCheck(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Check(tc.files, nil)
+			got := CheckConfig(defaults, tc.files, nil)
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Check() = %+v, want %+v", got, tc.want)
+				t.Errorf("CheckConfig(defaults, ) = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -199,7 +199,7 @@ func TestCheckNewDependency(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			files := []gitx.ChangedFile{{Path: tc.manifest, Status: "M"}}
-			flags := Check(files, map[string]string{tc.manifest: tc.diff})
+			flags := CheckConfig(defaults, files, map[string]string{tc.manifest: tc.diff})
 			var got []string
 			for _, flag := range flags {
 				if flag.Rule != RuleNewDep || flag.Path != tc.manifest {
@@ -217,8 +217,8 @@ func TestCheckNewDependency(t *testing.T) {
 func TestNewDependencySkipsDeletedManifest(t *testing.T) {
 	files := []gitx.ChangedFile{{Path: "go.mod", Status: "D"}}
 	diffs := map[string]string{"go.mod": "@@ -1,1 +0,0 @@\n-require a/b v1.0.0\n"}
-	if got := Check(files, diffs); len(got) != 0 {
-		t.Errorf("Check() = %+v, want no flags", got)
+	if got := CheckConfig(defaults, files, diffs); len(got) != 0 {
+		t.Errorf("CheckConfig(defaults, ) = %+v, want no flags", got)
 	}
 }
 
@@ -253,9 +253,9 @@ func TestCheckCIAndSensitive(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Check([]gitx.ChangedFile{{Path: tc.path, Status: tc.status}}, nil)
+			got := CheckConfig(defaults, []gitx.ChangedFile{{Path: tc.path, Status: tc.status}}, nil)
 			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("Check() = %+v, want %+v", got, tc.want)
+				t.Errorf("CheckConfig(defaults, ) = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
