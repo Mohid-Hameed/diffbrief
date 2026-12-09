@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"diffbrief/internal/cli"
 	"diffbrief/internal/histfix"
@@ -40,6 +41,28 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "demo:", err)
 		return 1
 	}
-	args := append(flag.Args(), "--repo", repoDir)
+	startDir, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "demo:", err)
+		return 1
+	}
+	args := append(anchorGoRunHooks(flag.Args(), startDir), "--repo", repoDir)
 	return cli.Run(args, os.Stdout, os.Stderr)
+}
+
+// anchorGoRunHooks rewrites a "go run PKG" hook to "go -C dir run PKG". Hooks
+// execute inside the temporary repository, where a relative package path such
+// as ./examples/hooks/countfiles does not exist.
+func anchorGoRunHooks(args []string, dir string) []string {
+	const goRun = "go run "
+	anchored := append([]string(nil), args...)
+	for i, arg := range anchored {
+		switch {
+		case arg == "--hook" && i+1 < len(anchored) && strings.HasPrefix(anchored[i+1], goRun):
+			anchored[i+1] = "go -C " + dir + " run " + strings.TrimPrefix(anchored[i+1], goRun)
+		case strings.HasPrefix(arg, "--hook=go run "):
+			anchored[i] = "--hook=go -C " + dir + " run " + strings.TrimPrefix(arg, "--hook="+goRun)
+		}
+	}
+	return anchored
 }
