@@ -9,8 +9,28 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 )
+
+// Names of the risk rules that disable_rules may list.
+const (
+	RuleTestMissing = "test-missing"
+	RuleTestDeleted = "test-deleted"
+	RuleNewDep      = "new-dependency"
+	RuleCIChanged   = "ci-changed"
+	RuleSensitive   = "sensitive-file"
+)
+
+// RuleNames lists every rule disable_rules accepts.
+var RuleNames = []string{RuleTestMissing, RuleTestDeleted, RuleNewDep, RuleCIChanged, RuleSensitive}
+
+// ManifestNames lists the file names whose dependencies can be read. A
+// manifests pattern must end in one of them, otherwise it could never produce
+// a new-dependency flag.
+var ManifestNames = []string{"go.mod", "package.json", "requirements.txt", "pyproject.toml", "Cargo.toml"}
 
 // FileName is looked up in the repository root when no path is given.
 const FileName = ".diffbrief.json"
@@ -37,7 +57,7 @@ func Default() Config {
 			"**/*.test.ts", "**/*.spec.ts", "**/*.test.js",
 		},
 		SourceExtensions:  []string{".go", ".py", ".ts", ".js", ".rs", ".java"},
-		Manifests:         []string{"go.mod", "package.json", "requirements.txt", "pyproject.toml", "Cargo.toml"},
+		Manifests:         slices.Clone(ManifestNames),
 		Sensitive:         []string{".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*secret*", "**/*secret*/**", "*credentials*", "**/*credentials*/**"},
 		CI:                []string{".github/workflows/**", ".circleci/**", ".gitlab-ci.yml", "Jenkinsfile"},
 		DisableRules:      []string{},
@@ -114,6 +134,21 @@ func (c Config) validate() error {
 			if err := validatePattern(pattern); err != nil {
 				return fmt.Errorf("%s: %w", list.key, err)
 			}
+		}
+	}
+	for _, rule := range c.DisableRules {
+		if !slices.Contains(RuleNames, rule) {
+			return fmt.Errorf("disable_rules: unknown rule %q (known rules: %s)", rule, strings.Join(RuleNames, ", "))
+		}
+	}
+	for _, extension := range c.SourceExtensions {
+		if len(extension) < 2 || extension[0] != '.' {
+			return fmt.Errorf("source_extensions: %q must start with '.' and name an extension, such as \".go\"", extension)
+		}
+	}
+	for _, pattern := range c.Manifests {
+		if !slices.Contains(ManifestNames, path.Base(pattern)) {
+			return fmt.Errorf("manifests: %q does not end in a supported file name (%s)", pattern, strings.Join(ManifestNames, ", "))
 		}
 	}
 	return nil

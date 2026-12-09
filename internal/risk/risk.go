@@ -12,11 +12,11 @@ import (
 )
 
 const (
-	RuleTestMissing = "test-missing"
-	RuleTestDeleted = "test-deleted"
-	RuleNewDep      = "new-dependency"
-	RuleCIChanged   = "ci-changed"
-	RuleSensitive   = "sensitive-file"
+	RuleTestMissing = config.RuleTestMissing
+	RuleTestDeleted = config.RuleTestDeleted
+	RuleNewDep      = config.RuleNewDep
+	RuleCIChanged   = config.RuleCIChanged
+	RuleSensitive   = config.RuleSensitive
 )
 
 // Flag is one risky change. Reason is a short sentence for the reviewer.
@@ -24,14 +24,6 @@ type Flag struct {
 	Rule   string
 	Path   string
 	Reason string
-}
-
-var defaults = config.Default()
-
-// IsTestFile reports whether a path names a test file under the default
-// patterns.
-func IsTestFile(filePath string) bool {
-	return isTestFile(defaults, filePath)
 }
 
 func isTestFile(cfg config.Config, filePath string) bool {
@@ -44,11 +36,6 @@ func isSourceFile(cfg config.Config, filePath string) bool {
 
 func ruleEnabled(cfg config.Config, rule string) bool {
 	return !slices.Contains(cfg.DisableRules, rule)
-}
-
-// Check applies the risk rules with the default configuration.
-func Check(files []gitx.ChangedFile, diffs map[string]string) []Flag {
-	return CheckConfig(defaults, files, diffs)
 }
 
 // CheckConfig applies the risk rules the configuration leaves enabled to the
@@ -125,11 +112,6 @@ func testMissing(cfg config.Config, files []gitx.ChangedFile) []Flag {
 
 func editsSource(status string) bool {
 	return status == "A" || status == "M" || status == "R" || status == "C"
-}
-
-// NeedsDiff reports whether Check reads the diff of this file.
-func NeedsDiff(file gitx.ChangedFile) bool {
-	return NeedsDiffConfig(defaults, file)
 }
 
 // NeedsDiffConfig reports whether CheckConfig reads the diff of this file.

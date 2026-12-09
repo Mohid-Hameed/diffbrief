@@ -91,8 +91,21 @@ func TestManifestListLimitsDependencyCheck(t *testing.T) {
 	}
 }
 
+var defaults = config.Default()
+
+func TestEveryManifestNameHasParser(t *testing.T) {
+	for _, name := range config.ManifestNames {
+		if _, ok := manifestParsers[name]; !ok {
+			t.Errorf("config.ManifestNames lists %q but risk has no parser for it", name)
+		}
+	}
+	if len(manifestParsers) != len(config.ManifestNames) {
+		t.Errorf("risk has %d parsers, config lists %d names", len(manifestParsers), len(config.ManifestNames))
+	}
+}
+
 func TestDirectoryNamedSecretsIsSensitive(t *testing.T) {
-	flags := Check([]gitx.ChangedFile{{Path: "Secrets/db.txt", Status: "A"}}, nil)
+	flags := CheckConfig(defaults, []gitx.ChangedFile{{Path: "Secrets/db.txt", Status: "A"}}, nil)
 	if len(flags) != 1 || flags[0].Rule != RuleSensitive {
 		t.Errorf("flags = %+v, want one sensitive-file flag", flags)
 	}

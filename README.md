@@ -41,3 +41,17 @@ Linked: `api/handler.go` <-> `api/routes.go` (co-changed in 3 of 4 commits)
 - `test-missing` api/handler.go: source changed without a test
 - `sensitive-file` .env: looks like a secrets file
 ```
+
+## Configuration
+
+diffbrief reads `.diffbrief.json` from the repository root, or the file given with `--config PATH`. Every key is optional; see `.diffbrief.example.json`. Unknown keys and invalid values fail the run with a message naming them.
+
+- `ignore`: globs for files to leave out of clusters and flags. The totals line shows `(N ignored)`.
+- `test_patterns`, `ci`: globs that mark test files and CI files.
+- `source_extensions`: extensions, each starting with a dot (`".go"`), that `test-missing` treats as source.
+- `manifests`: globs for dependency files. The file name must be one of `go.mod`, `package.json`, `requirements.txt`, `pyproject.toml`, `Cargo.toml`, because those are the formats diffbrief can read. Other names, such as `requirements-dev.txt`, are rejected.
+- `sensitive`: globs for secret-like files. These match case-insensitively: both the pattern and the path are lower-cased first, so a character class such as `[A-Z]` is lower-cased too (`[a-z]`).
+- `disable_rules`: rule names to turn off: `test-missing`, `test-deleted`, `new-dependency`, `ci-changed`, `sensitive-file`. Other names are rejected.
+- `cochange_threshold`: Jaccard score from above 0 up to 1 at which two files in different directories are linked.
+
+Globs support `*`, `?`, character classes and `**` for any number of directories.

@@ -86,6 +86,11 @@ func TestParseErrors(t *testing.T) {
 		{"zero threshold", `{"cochange_threshold": 0}`, "cochange_threshold"},
 		{"threshold above one", `{"cochange_threshold": 1.5}`, "cochange_threshold"},
 		{"bad glob", `{"ignore": ["[a"]}`, "ignore"},
+		{"misspelled rule", `{"disable_rules": ["ci-change"]}`, `"ci-change"`},
+		{"extension without dot", `{"source_extensions": ["go"]}`, `"go"`},
+		{"empty extension", `{"source_extensions": [""]}`, "source_extensions"},
+		{"lone dot extension", `{"source_extensions": ["."]}`, "source_extensions"},
+		{"manifest without parser", `{"manifests": ["requirements-dev.txt"]}`, "requirements-dev.txt"},
 		{"empty glob", `{"ci": [""]}`, "empty pattern"},
 	}
 	for _, test := range tests {
