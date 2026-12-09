@@ -87,6 +87,39 @@ func ParseNameStatus(output string) ([]ChangedFile, error) {
 	return files, nil
 }
 
+// Commit is one entry of `git log --name-only`: its hash, subject line and
+// the paths it touched. Merge commits list no files.
+type Commit struct {
+	Hash    string
+	Subject string
+	Files   []string
+}
+
+// ParseLog parses `git log --name-only --format=%H%x00%s` output. A line with
+// a NUL byte starts a commit; the non-blank lines after it are its paths.
+func ParseLog(output string) ([]Commit, error) {
+	var commits []Commit
+	for _, line := range strings.Split(output, "\n") {
+		if hash, subject, isHeader := strings.Cut(line, "\x00"); isHeader {
+			if hash == "" {
+				return nil, fmt.Errorf("log record %q: missing commit hash", line)
+			}
+			commits = append(commits, Commit{Hash: hash, Subject: subject})
+			continue
+		}
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" {
+			continue
+		}
+		if len(commits) == 0 {
+			return nil, fmt.Errorf("log output: path %q appears before any commit header", line)
+		}
+		last := &commits[len(commits)-1]
+		last.Files = append(last.Files, line)
+	}
+	return commits, nil
+}
+
 // splitNul splits NUL-terminated git output into its records.
 func splitNul(output string) []string {
 	if output == "" {
