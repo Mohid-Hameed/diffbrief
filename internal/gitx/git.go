@@ -32,6 +32,12 @@ func Run(repo string, args ...string) (string, error) {
 // ChangedFiles returns the files changed between base and head, with
 // renames detected, ordered by path as git reports them.
 func ChangedFiles(repo, base, head string) ([]ChangedFile, error) {
+	// A leading dash would be parsed by git as an option such as --output=FILE.
+	for _, ref := range []string{base, head} {
+		if strings.HasPrefix(ref, "-") {
+			return nil, fmt.Errorf("invalid ref %q: must not start with '-'", ref)
+		}
+	}
 	rangeSpec := base + ".." + head
 	statusOutput, err := Run(repo, "diff", "--name-status", "-M", rangeSpec)
 	if err != nil {

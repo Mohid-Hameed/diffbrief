@@ -41,6 +41,11 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "diffbrief %s\n", version)
 		return 0
 	}
+	if flags.NArg() > 0 {
+		fmt.Fprintf(stderr, "diffbrief: unexpected argument %q\n", flags.Arg(0))
+		flags.Usage()
+		return 2
+	}
 	if *base == "" {
 		fmt.Fprintln(stderr, "diffbrief: --base is required")
 		flags.Usage()
