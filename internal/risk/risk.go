@@ -12,6 +12,9 @@ import (
 const (
 	RuleTestMissing = "test-missing"
 	RuleTestDeleted = "test-deleted"
+	RuleNewDep      = "new-dependency"
+	RuleCIChanged   = "ci-changed"
+	RuleSensitive   = "sensitive-file"
 )
 
 // Flag is one risky change. Reason is a short sentence for the reviewer.
@@ -44,12 +47,16 @@ func isSourceFile(filePath string) bool {
 	return sourceExtensions[path.Ext(filePath)] && !IsTestFile(filePath)
 }
 
-// Check applies the risk rules to the changed files. Flags are sorted by rule,
-// then path, so output is stable.
-func Check(files []gitx.ChangedFile) []Flag {
+// Check applies the risk rules to the changed files. diffs maps a path to its
+// unified diff with whole-file context (see gitx.DiffFile); only manifests
+// need an entry. Flags are sorted by rule, then path, so output is stable.
+func Check(files []gitx.ChangedFile, diffs map[string]string) []Flag {
 	var flags []Flag
 	flags = append(flags, testDeleted(files)...)
 	flags = append(flags, testMissing(files)...)
+	flags = append(flags, newDependencies(files, diffs)...)
+	flags = append(flags, ciChanged(files)...)
+	flags = append(flags, sensitiveFiles(files)...)
 	sort.SliceStable(flags, func(i, j int) bool {
 		if flags[i].Rule != flags[j].Rule {
 			return flags[i].Rule < flags[j].Rule
@@ -103,4 +110,58 @@ func testMissing(files []gitx.ChangedFile) []Flag {
 
 func editsSource(status string) bool {
 	return status == "A" || status == "M" || status == "R" || status == "C"
+}
+
+// NeedsDiff reports whether Check reads the diff of this file.
+func NeedsDiff(file gitx.ChangedFile) bool {
+	return editsSource(file.Status) && isManifest(file.Path)
+}
+
+func newDependencies(files []gitx.ChangedFile, diffs map[string]string) []Flag {
+	var flags []Flag
+	for _, file := range files {
+		if !NeedsDiff(file) {
+			continue
+		}
+		for _, added := range addedRequirements(file.Path, diffs[file.Path]) {
+			flags = append(flags, Flag{Rule: RuleNewDep, Path: file.Path, Reason: "new requirement: " + added.line})
+		}
+	}
+	return flags
+}
+
+func ciChanged(files []gitx.ChangedFile) []Flag {
+	var flags []Flag
+	for _, file := range files {
+		name := path.Base(file.Path)
+		if strings.HasPrefix(file.Path, ".github/workflows/") || strings.HasPrefix(file.Path, ".circleci/") ||
+			name == ".gitlab-ci.yml" || name == "Jenkinsfile" {
+			flags = append(flags, Flag{Rule: RuleCIChanged, Path: file.Path, Reason: "CI configuration changed"})
+		}
+	}
+	return flags
+}
+
+func sensitiveFiles(files []gitx.ChangedFile) []Flag {
+	var flags []Flag
+	for _, file := range files {
+		// Removing a secret-looking file is not the risk this rule looks for.
+		if file.Status != "D" && isSensitive(file.Path) {
+			flags = append(flags, Flag{Rule: RuleSensitive, Path: file.Path, Reason: "file name suggests secrets or credentials"})
+		}
+	}
+	return flags
+}
+
+func isSensitive(filePath string) bool {
+	name := strings.ToLower(path.Base(filePath))
+	lower := strings.ToLower(filePath)
+	switch {
+	case name == ".env", strings.HasPrefix(name, ".env."),
+		strings.HasSuffix(name, ".pem"), strings.HasSuffix(name, ".key"),
+		strings.HasPrefix(name, "id_rsa"),
+		strings.Contains(lower, "secret"), strings.Contains(lower, "credentials"):
+		return true
+	}
+	return false
 }

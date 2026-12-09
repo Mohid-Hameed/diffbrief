@@ -2,6 +2,7 @@ package risk
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"diffbrief/internal/gitx"
@@ -80,7 +81,179 @@ func TestCheck(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := Check(tc.files)
+			got := Check(tc.files, nil)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("Check() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCheckNewDependency(t *testing.T) {
+	cases := []struct {
+		name     string
+		manifest string
+		diff     string
+		want     []string
+	}{
+		{"go.mod require block", "go.mod", `@@ -1,6 +1,7 @@
+ module x
+ 
+ go 1.22
+ 
+ require (
+ 	github.com/a/a v1.0.0
++	github.com/b/b v0.3.1 // indirect
+ )
+`, []string{"github.com/b/b v0.3.1 // indirect"}},
+		{"go.mod single-line require", "go.mod", `@@ -1,3 +1,4 @@
+ module x
+ go 1.22
++require github.com/c/c v2.0.0
+`, []string{"require github.com/c/c v2.0.0"}},
+		{"go.mod version bump is not new", "go.mod", `@@ -3,4 +3,4 @@
+ require (
+-	github.com/a/a v1.0.0
++	github.com/a/a v1.1.0
+ )
+`, nil},
+		{"go.mod replace block ignored", "go.mod", `@@ -3,4 +3,5 @@
+ replace (
+ 	github.com/a/a v1.0.0 => ../a
++	github.com/b/b v1.0.0 => ../b
+ )
+`, nil},
+		{"go.mod go directive ignored", "go.mod", `@@ -1,2 +1,2 @@
+-go 1.21
++go 1.22
+`, nil},
+		{"package.json dependency", "web/package.json", `@@ -1,9 +1,10 @@
+ {
+   "name": "web",
+   "version": "1.0.0",
+   "dependencies": {
+     "left-pad": "^1.0.0",
++    "react": "^18.0.0"
+   },
+   "scripts": {
++    "build": "tsc"
+   }
+ }
+`, []string{`"react": "^18.0.0"`}},
+		{"package.json devDependencies and version field", "package.json", `@@ -1,8 +1,8 @@
+ {
+-  "version": "1.0.0",
++  "version": "1.1.0",
+   "devDependencies": {
++    "jest": "^29.0.0"
+   }
+ }
+`, []string{`"jest": "^29.0.0"`}},
+		{"package.json version bump", "package.json", `@@ -1,5 +1,5 @@
+ {
+   "dependencies": {
+-    "react": "^17.0.0"
++    "react": "^18.0.0"
+   }
+ }
+`, nil},
+		{"requirements.txt", "requirements.txt", `@@ -1,2 +1,5 @@
+ flask==2.0
++Requests[security]>=2.0
++# a comment
++-r other.txt
++
+`, []string{"Requests[security]>=2.0"}},
+		{"requirements.txt bump", "requirements.txt", `@@ -1,1 +1,1 @@
+-flask==2.0
++flask==2.1
+`, nil},
+		{"Cargo.toml dependencies", "Cargo.toml", `@@ -1,8 +1,9 @@
+ [package]
+ name = "x"
+ 
+ [dependencies]
+ serde = "1"
++tokio = { version = "1", features = ["full"] }
+`, []string{`tokio = { version = "1", features = ["full"] }`}},
+		{"Cargo.toml package table is not a dependency", "Cargo.toml", `@@ -1,2 +1,3 @@
+ [package]
+ name = "x"
++version = "0.2.0"
+`, nil},
+		{"pyproject array", "pyproject.toml", `@@ -1,6 +1,7 @@
+ [project]
+ name = "x"
+ dependencies = [
+   "click>=8",
++  "rich>=13",
+ ]
+`, []string{`"rich>=13",`}},
+		{"pyproject poetry table", "pyproject.toml", `@@ -1,5 +1,6 @@
+ [tool.poetry.dependencies]
+ python = "^3.11"
++httpx = "^0.27"
+`, []string{`httpx = "^0.27"`}},
+		{"non-manifest diff is not read", "main.go", "", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := []gitx.ChangedFile{{Path: tc.manifest, Status: "M"}}
+			flags := Check(files, map[string]string{tc.manifest: tc.diff})
+			var got []string
+			for _, flag := range flags {
+				if flag.Rule != RuleNewDep || flag.Path != tc.manifest {
+					continue
+				}
+				got = append(got, strings.TrimPrefix(flag.Reason, "new requirement: "))
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("new requirements = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNewDependencySkipsDeletedManifest(t *testing.T) {
+	files := []gitx.ChangedFile{{Path: "go.mod", Status: "D"}}
+	diffs := map[string]string{"go.mod": "@@ -1,1 +0,0 @@\n-require a/b v1.0.0\n"}
+	if got := Check(files, diffs); len(got) != 0 {
+		t.Errorf("Check() = %+v, want no flags", got)
+	}
+}
+
+func TestCheckCIAndSensitive(t *testing.T) {
+	ci := func(filePath string) Flag { return Flag{RuleCIChanged, filePath, "CI configuration changed"} }
+	sensitive := func(filePath string) Flag {
+		return Flag{RuleSensitive, filePath, "file name suggests secrets or credentials"}
+	}
+	cases := []struct {
+		name   string
+		status string
+		path   string
+		want   []Flag
+	}{
+		{"workflow", "M", ".github/workflows/ci.yml", []Flag{ci(".github/workflows/ci.yml")}},
+		{"deleted workflow", "D", ".github/workflows/ci.yml", []Flag{ci(".github/workflows/ci.yml")}},
+		{"gitlab", "M", ".gitlab-ci.yml", []Flag{ci(".gitlab-ci.yml")}},
+		{"circleci", "A", ".circleci/config.yml", []Flag{ci(".circleci/config.yml")}},
+		{"jenkinsfile", "M", "Jenkinsfile", []Flag{ci("Jenkinsfile")}},
+		{"github dir without workflows", "M", ".github/CODEOWNERS", nil},
+		{".env", "A", ".env", []Flag{sensitive(".env")}},
+		{".env.production", "A", "app/.env.production", []Flag{sensitive("app/.env.production")}},
+		{"environment.md", "M", "docs/environment.md", nil},
+		{"pem", "A", "certs/server.pem", []Flag{sensitive("certs/server.pem")}},
+		{"key", "M", "server.key", []Flag{sensitive("server.key")}},
+		{"id_rsa", "A", "home/.ssh/id_rsa", []Flag{sensitive("home/.ssh/id_rsa")}},
+		{"id_rsa.pub", "A", "id_rsa.pub", []Flag{sensitive("id_rsa.pub")}},
+		{"secret in path", "M", "config/Secrets.yaml", []Flag{sensitive("config/Secrets.yaml")}},
+		{"credentials in path", "M", "aws/credentials", []Flag{sensitive("aws/credentials")}},
+		{"deleted secret", "D", "secrets.yaml", nil},
+		{"monkey.txt", "M", "monkey.txt", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Check([]gitx.ChangedFile{{Path: tc.path, Status: tc.status}}, nil)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("Check() = %+v, want %+v", got, tc.want)
 			}

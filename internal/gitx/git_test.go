@@ -161,3 +161,52 @@ x
 		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
+
+func TestDiffFileCarriesWholeFileContext(t *testing.T) {
+	repo := buildRepo(t, `-- commit: initial --
+-- file: go.mod --
+module x
+
+go 1.22
+
+require (
+	a/a v1.0.0
+	b/b v1.0.0
+	c/c v1.0.0
+	d/d v1.0.0
+	e/e v1.0.0
+	f/f v1.0.0
+)
+-- tag: base --
+-- commit: add dep --
+-- file: go.mod --
+module x
+
+go 1.22
+
+require (
+	a/a v1.0.0
+	b/b v1.0.0
+	c/c v1.0.0
+	d/d v1.0.0
+	e/e v1.0.0
+	f/f v1.0.0
+	g/g v1.0.0
+)
+`)
+	diff, err := DiffFile(repo, "base", "HEAD", "go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"+\tg/g v1.0.0", " module x", " require ("} {
+		if !strings.Contains(diff, want) {
+			t.Errorf("diff lacks %q:\n%s", want, diff)
+		}
+	}
+}
+
+func TestDiffFileRejectsOptionLikeRef(t *testing.T) {
+	if _, err := DiffFile(t.TempDir(), "--output=x", "HEAD", "go.mod"); err == nil {
+		t.Fatal("expected an error for a ref starting with '-'")
+	}
+}
