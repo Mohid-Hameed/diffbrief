@@ -70,6 +70,11 @@ func Load(repoRoot, explicitPath string) (Config, error) {
 // Parse decodes configuration JSON on top of the defaults and rejects
 // unknown keys and invalid values.
 func Parse(content []byte) (Config, error) {
+	// json.Decode treats a top-level null as "leave the struct unchanged",
+	// which would silently accept a config that is not an object.
+	if bytes.HasPrefix(bytes.TrimSpace(content), []byte("null")) {
+		return Config{}, errors.New("config must be a JSON object, got null")
+	}
 	cfg := Default()
 	decoder := json.NewDecoder(bytes.NewReader(content))
 	decoder.DisallowUnknownFields()
