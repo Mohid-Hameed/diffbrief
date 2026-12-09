@@ -19,7 +19,7 @@ import (
 const version = "0.1.0-dev"
 
 const usage = `usage: diffbrief [--repo DIR] --base REF [--head REF] [--history N] [--cochange J]
-                  [--fail-on-risk] [--format text|md|json] [--out FILE]
+                  [--config FILE] [--fail-on-risk] [--format text|md|json] [--out FILE]
        diffbrief --version
 
 Turn a git range into a short review brief.
@@ -39,6 +39,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	head := flags.String("head", "HEAD", "head ref of the range")
 	historyLen := flags.Int("history", 200, "number of commits before base to scan for co-changes")
 	coChange := flags.Float64("cochange", 0.5, "minimum co-change Jaccard score in (0, 1] that links two files")
+	configPath := flags.String("config", "", "path to the config file (default REPO/.diffbrief.json)")
 	failOnRisk := flags.Bool("fail-on-risk", false, "exit with code 1 when any risk flag fires")
 	format := flags.String("format", "text", "report format: text, md or json")
 	outPath := flags.String("out", "", "write the report to FILE instead of stdout")
@@ -100,7 +101,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1
 	}
-	cfg, err := config.Load(*repo, "")
+	cfg, err := config.Load(*repo, *configPath)
 	if err != nil {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1
@@ -111,6 +112,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			threshold = *coChange
 		}
 	})
+	files, ignored := dropIgnored(cfg, files)
 	diffs := map[string]string{}
 	for _, file := range files {
 		if !risk.NeedsDiffConfig(cfg, file) {
@@ -130,6 +132,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	riskFlags := risk.CheckConfig(cfg, files, diffs)
 	brief := report.NewBrief(*base+".."+*head, files, cluster.Build(files, history, threshold), riskFlags)
+	brief.Totals.Ignored = ignored
 	if err := emit(stdout, *outPath, brief, writeReport); err != nil {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1
@@ -138,6 +141,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// dropIgnored removes files matching the config's ignore patterns and returns
+// how many were removed. A rename is ignored only when its new path is.
+func dropIgnored(cfg config.Config, files []gitx.ChangedFile) ([]gitx.ChangedFile, int) {
+	kept := make([]gitx.ChangedFile, 0, len(files))
+	for _, file := range files {
+		if !cfg.Ignored(file.Path) {
+			kept = append(kept, file)
+		}
+	}
+	return kept, len(files) - len(kept)
 }
 
 // emit renders into memory first so a failed render never leaves a

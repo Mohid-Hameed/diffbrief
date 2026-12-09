@@ -2,6 +2,8 @@
 package report
 
 import (
+	"fmt"
+
 	"diffbrief/internal/cluster"
 	"diffbrief/internal/gitx"
 	"diffbrief/internal/risk"
@@ -12,6 +14,8 @@ type Totals struct {
 	Files   int
 	Added   int
 	Deleted int
+	// Ignored counts changed files left out by the config's ignore patterns.
+	Ignored int
 }
 
 // Brief is everything a renderer needs to describe one git range.
@@ -30,4 +34,13 @@ func NewBrief(rangeSpec string, files []gitx.ChangedFile, clusters []cluster.Clu
 		totals.Deleted += file.Deleted
 	}
 	return Brief{Range: rangeSpec, Totals: totals, Clusters: clusters, Flags: flags}
+}
+
+// summaryLine is the totals line shared by the text and Markdown renderers.
+func (t Totals) summaryLine() string {
+	line := fmt.Sprintf("%d files changed (+%d -%d)", t.Files, t.Added, t.Deleted)
+	if t.Ignored > 0 {
+		line += fmt.Sprintf(" (%d ignored)", t.Ignored)
+	}
+	return line
 }

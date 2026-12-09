@@ -1,0 +1,10 @@
+{
+  "ignore": ["vendor/**", "**/*.pb.go"],
+  "test_patterns": ["**/*_test.go", "tests/**"],
+  "source_extensions": [".go", ".py"],
+  "manifests": ["go.mod", "package.json"],
+  "sensitive": [".env*", "**/*.pem"],
+  "ci": [".github/workflows/**"],
+  "disable_rules": ["ci-changed"],
+  "cochange_threshold": 0.5
+}

@@ -9,7 +9,7 @@ import (
 // WriteMarkdown renders brief as Markdown suitable for a PR description.
 func WriteMarkdown(out io.Writer, brief Brief) {
 	fmt.Fprintf(out, "# Review brief: %s\n\n", brief.Range)
-	fmt.Fprintf(out, "%d files changed (+%d -%d)\n", brief.Totals.Files, brief.Totals.Added, brief.Totals.Deleted)
+	fmt.Fprintln(out, brief.Totals.summaryLine())
 
 	fmt.Fprintf(out, "\n## Clusters\n")
 	for _, group := range brief.Clusters {
