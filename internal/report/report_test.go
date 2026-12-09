@@ -38,6 +38,12 @@ func sampleBrief() Brief {
 	return NewBrief("base..HEAD", all, clusters, flags)
 }
 
+func hookBrief() Brief {
+	brief := sampleBrief()
+	brief.HookOutput = "hook: 3 files in 2 clusters\n"
+	return brief
+}
+
 func TestNewBriefSumsTotals(t *testing.T) {
 	got := sampleBrief().Totals
 	want := Totals{Files: 3, Added: 35, Deleted: 5}
@@ -68,6 +74,7 @@ func TestWriteTextMatchesGolden(t *testing.T) {
 	tests := map[string]Brief{
 		"text.golden":          sampleBrief(),
 		"text_no_flags.golden": NewBrief("a..b", nil, nil, nil),
+		"text_hook.golden":     hookBrief(),
 	}
 	for name, brief := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -86,6 +93,7 @@ func TestWriteMarkdownMatchesGolden(t *testing.T) {
 		"markdown.golden":          sampleBrief(),
 		"markdown_no_flags.golden": NewBrief("a..b", nil, nil, nil),
 		"markdown_pipe.golden":     pipeName,
+		"markdown_hook.golden":     hookBrief(),
 	}
 	for name, brief := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -100,6 +108,7 @@ func TestWriteJSONMatchesGolden(t *testing.T) {
 	tests := map[string]Brief{
 		"json.golden":          sampleBrief(),
 		"json_no_flags.golden": NewBrief("a..b", nil, nil, nil),
+		"json_hook.golden":     hookBrief(),
 	}
 	for name, brief := range tests {
 		t.Run(name, func(t *testing.T) {

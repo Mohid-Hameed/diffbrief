@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 // WriteText renders brief as plain text.
@@ -26,11 +27,13 @@ func WriteText(out io.Writer, brief Brief) {
 			fmt.Fprintf(out, "  linked: %s <-> %s (co-changed in %d of %d commits)\n", link.A, link.B, link.Shared, link.Commits)
 		}
 	}
-	if len(brief.Flags) == 0 {
-		return
+	if len(brief.Flags) > 0 {
+		fmt.Fprintf(out, "\nRisk flags\n")
+		for _, flag := range brief.Flags {
+			fmt.Fprintf(out, "RISK %s %s: %s\n", flag.Rule, flag.Path, flag.Reason)
+		}
 	}
-	fmt.Fprintf(out, "\nRisk flags\n")
-	for _, flag := range brief.Flags {
-		fmt.Fprintf(out, "RISK %s %s: %s\n", flag.Rule, flag.Path, flag.Reason)
+	if notes := strings.TrimSpace(brief.HookOutput); notes != "" {
+		fmt.Fprintf(out, "\nNotes from hook\n%s\n", notes)
 	}
 }

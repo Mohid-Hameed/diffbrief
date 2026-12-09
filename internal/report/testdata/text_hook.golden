@@ -1,0 +1,17 @@
+Range: base..HEAD
+3 files changed (+35 -5)
+
+Cluster 1: api (+35 -5)
+  M  api/handler.go  +30 -4
+  R  api/router.go -> api/routes.go  +5 -1
+  linked: api/handler.go <-> api/routes.go (co-changed in 3 of 4 commits)
+
+Cluster 2: assets (+0 -0)
+  A  assets/logo.png  binary
+
+Risk flags
+RISK test-missing api/handler.go: source changed without a test
+RISK sensitive-file .env: looks like a secrets file
+
+Notes from hook
+hook: 3 files in 2 clusters
