@@ -87,6 +87,66 @@ func ParseNameStatus(output string) ([]ChangedFile, error) {
 	return files, nil
 }
 
+// Commit is one entry of `git log --name-only`: its hash, subject line and
+// the paths it touched. Merge commits list no files.
+type Commit struct {
+	Hash    string
+	Subject string
+	Files   []string
+}
+
+// logHeaderMark starts the hash of each commit in the log format. NUL
+// separates every record under -z, so paths and headers can only be told
+// apart by content; a control byte no real path starts with serves as the marker.
+const logHeaderMark = "\x01"
+
+// LogFormat is the --format value ParseLog expects, to be used with
+// `git log -z --name-only`.
+const LogFormat = logHeaderMark + "%H%x00%s"
+
+// ParseLog parses `git log -z --name-only --format=LogFormat` output. Records
+// are NUL-separated, so paths with quotes, tabs or newlines arrive verbatim.
+// A record starting with the header mark is a commit hash followed by its
+// subject; the other non-empty records are paths of the current commit.
+func ParseLog(output string) ([]Commit, error) {
+	var commits []Commit
+	tokens := strings.Split(output, "\x00")
+	// git prints a newline between the subject and the first path.
+	stripNewline := false
+	for index := 0; index < len(tokens); index++ {
+		token := strings.TrimPrefix(tokens[index], "\n"+logHeaderMark)
+		if token != tokens[index] {
+			token = logHeaderMark + token
+		}
+		if hash, isHeader := strings.CutPrefix(token, logHeaderMark); isHeader {
+			if hash == "" {
+				return nil, fmt.Errorf("log record %q: missing commit hash", token)
+			}
+			subject := ""
+			if index+1 < len(tokens) {
+				index++
+				subject = strings.TrimRight(tokens[index], "\n")
+			}
+			commits = append(commits, Commit{Hash: hash, Subject: subject})
+			stripNewline = true
+			continue
+		}
+		if stripNewline {
+			token = strings.TrimPrefix(token, "\n")
+			stripNewline = false
+		}
+		if token == "" {
+			continue
+		}
+		if len(commits) == 0 {
+			return nil, fmt.Errorf("log output: path %q appears before any commit header", token)
+		}
+		last := &commits[len(commits)-1]
+		last.Files = append(last.Files, token)
+	}
+	return commits, nil
+}
+
 // splitNul splits NUL-terminated git output into its records.
 func splitNul(output string) []string {
 	if output == "" {

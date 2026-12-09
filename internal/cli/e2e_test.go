@@ -29,12 +29,11 @@ func TestExampleHistoryFullSummary(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
 	summary, _, _ := strings.Cut(out, "\nRisk flags\n")
-	lines := strings.Split(strings.TrimSuffix(summary, "\n"), "\n")
-	if len(lines) != 8 {
-		t.Fatalf("want 8 lines, got %d:\n%s", len(lines), out)
+	if !strings.HasPrefix(summary, "Range: base..HEAD\n6 files changed (+20 -10)\n") {
+		t.Errorf("unexpected header:\n%s", summary)
 	}
-	if lines[0] != "Range: base..HEAD" {
-		t.Errorf("line 0 = %q", lines[0])
+	if got := strings.Count(summary, "\nCluster "); got != 5 {
+		t.Errorf("want 5 clusters, got %d:\n%s", got, summary)
 	}
 	for _, want := range []string{
 		"M  .github/workflows/ci.yml",
@@ -60,7 +59,7 @@ func TestSummaryTotalsEqualPerFileSums(t *testing.T) {
 	summary, _, _ := strings.Cut(out, "\nRisk flags\n")
 	for _, line := range strings.Split(summary, "\n")[2:] {
 		fields := strings.Fields(line)
-		if len(fields) < 3 {
+		if len(fields) < 3 || fields[0] == "Cluster" || fields[0] == "linked:" {
 			continue
 		}
 		files++
@@ -155,5 +154,44 @@ func TestFailOnRiskPassesWithoutFlags(t *testing.T) {
 	}
 	if strings.Contains(out, "Risk flags") {
 		t.Errorf("unexpected section:\n%s", out)
+	}
+}
+
+func TestHandlerAndRoutesShareClusterWithLinkedLine(t *testing.T) {
+	repo := buildExampleRepo(t)
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	want := "Cluster 1: internal (+14 -3)\n" +
+		"  M  internal/api/handler.go  +13 -2\n" +
+		"  M  internal/web/routes.go  +1 -1\n" +
+		"  linked: internal/api/handler.go <-> internal/web/routes.go (co-changed in 5 of 5 commits)\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("missing cluster block in:\n%s", out)
+	}
+}
+
+func TestZeroHistoryDropsCoChangeLink(t *testing.T) {
+	repo := buildExampleRepo(t)
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base", "--history", "0")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if strings.Contains(out, "linked:") || strings.Contains(out, "Cluster 1: internal (") {
+		t.Errorf("handler.go and routes.go should not be linked without history:\n%s", out)
+	}
+}
+
+func TestInvalidClusterFlagsAreRejected(t *testing.T) {
+	for _, args := range [][]string{
+		{"--history", "-1"},
+		{"--cochange", "0"},
+		{"--cochange", "1.5"},
+	} {
+		_, stderr, code := runCLI(t, append([]string{"--base", "base"}, args...)...)
+		if code != 2 || !strings.Contains(stderr, "diffbrief: --") {
+			t.Errorf("%v: code %d, stderr %q", args, code, stderr)
+		}
 	}
 }

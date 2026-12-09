@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -90,6 +91,29 @@ func DiffFile(repo, base, head, oldPath, path string) (string, error) {
 	}
 	args = append(args, path)
 	return Run(repo, args...)
+}
+
+// LogBefore returns up to n commits reachable from base, newest first,
+// with the files each one touched. It is the history that precedes a range.
+func LogBefore(repo, base string, n int) ([]Commit, error) {
+	if n < 0 {
+		return nil, fmt.Errorf("history length %d: must not be negative", n)
+	}
+	if err := rejectOptionLikeRefs(base); err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	// -z prints paths verbatim; without it git quotes names containing quotes,
+	// backslashes or control characters, and they would never match the paths
+	// from ChangedFiles.
+	output, err := Run(repo, "log", "--no-color", "-z", "--name-only",
+		"--format="+LogFormat, "-n", strconv.Itoa(n), base, "--")
+	if err != nil {
+		return nil, err
+	}
+	return ParseLog(output)
 }
 
 // rejectOptionLikeRefs refuses refs git would parse as options such as --output=FILE.
