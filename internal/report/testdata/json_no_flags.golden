@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "range": "a..b",
+  "totals": {
+    "files": 0,
+    "added": 0,
+    "deleted": 0
+  },
+  "clusters": [],
+  "flags": []
+}

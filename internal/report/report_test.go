@@ -2,6 +2,8 @@ package report
 
 import (
 	"bytes"
+	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +12,8 @@ import (
 	"diffbrief/internal/gitx"
 	"diffbrief/internal/risk"
 )
+
+var update = flag.Bool("update", false, "rewrite golden files")
 
 func sampleBrief() Brief {
 	api := []gitx.ChangedFile{
@@ -42,6 +46,24 @@ func TestNewBriefSumsTotals(t *testing.T) {
 	}
 }
 
+func checkGolden(t *testing.T, name, got string) {
+	t.Helper()
+	path := filepath.Join("testdata", name)
+	if *update {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Fatalf("output differs from %s\ngot:\n%s\nwant:\n%s", name, got, want)
+	}
+}
+
 func TestWriteTextMatchesGolden(t *testing.T) {
 	tests := map[string]Brief{
 		"text.golden":          sampleBrief(),
@@ -51,13 +73,65 @@ func TestWriteTextMatchesGolden(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var out bytes.Buffer
 			WriteText(&out, brief)
-			want, err := os.ReadFile(filepath.Join("testdata", name))
-			if err != nil {
+			checkGolden(t, name, out.String())
+		})
+	}
+}
+
+func TestWriteMarkdownMatchesGolden(t *testing.T) {
+	pipeName := NewBrief("a..b", nil, []cluster.Cluster{{
+		Label: "x", Files: []gitx.ChangedFile{{Path: "x/a|b.go", Status: "A", Added: 1}},
+	}}, nil)
+	tests := map[string]Brief{
+		"markdown.golden":          sampleBrief(),
+		"markdown_no_flags.golden": NewBrief("a..b", nil, nil, nil),
+		"markdown_pipe.golden":     pipeName,
+	}
+	for name, brief := range tests {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			WriteMarkdown(&out, brief)
+			checkGolden(t, name, out.String())
+		})
+	}
+}
+
+func TestWriteJSONMatchesGolden(t *testing.T) {
+	tests := map[string]Brief{
+		"json.golden":          sampleBrief(),
+		"json_no_flags.golden": NewBrief("a..b", nil, nil, nil),
+	}
+	for name, brief := range tests {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			if err := WriteJSON(&out, brief); err != nil {
 				t.Fatal(err)
 			}
-			if out.String() != string(want) {
-				t.Fatalf("output differs from %s\ngot:\n%s\nwant:\n%s", name, out.String(), want)
-			}
+			checkGolden(t, name, out.String())
 		})
+	}
+}
+
+func TestWriteJSONIsValidAndVersioned(t *testing.T) {
+	var out bytes.Buffer
+	if err := WriteJSON(&out, sampleBrief()); err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Version  int `json:"version"`
+		Clusters []struct {
+			Files []struct {
+				OldPath string `json:"old_path"`
+			} `json:"files"`
+		} `json:"clusters"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Version != 1 {
+		t.Fatalf("version = %d, want 1", decoded.Version)
+	}
+	if got := decoded.Clusters[0].Files[1].OldPath; got != "api/router.go" {
+		t.Fatalf("old_path = %q", got)
 	}
 }

@@ -1,0 +1,44 @@
+package report
+
+import (
+	"fmt"
+	"io"
+	"strings"
+)
+
+// WriteMarkdown renders brief as Markdown suitable for a PR description.
+func WriteMarkdown(out io.Writer, brief Brief) {
+	fmt.Fprintf(out, "# Review brief: %s\n\n", brief.Range)
+	fmt.Fprintf(out, "%d files changed (+%d -%d)\n", brief.Totals.Files, brief.Totals.Added, brief.Totals.Deleted)
+
+	fmt.Fprintf(out, "\n## Clusters\n")
+	for _, group := range brief.Clusters {
+		fmt.Fprintf(out, "\n### %s\n\n", group.Label)
+		fmt.Fprintf(out, "| Status | File | + | - |\n| --- | --- | ---: | ---: |\n")
+		for _, file := range group.Files {
+			path := file.Path
+			if file.OldPath != "" {
+				path = file.OldPath + " -> " + file.Path
+			}
+			added, deleted := fmt.Sprint(file.Added), fmt.Sprint(file.Deleted)
+			if file.Binary {
+				added, deleted = "-", "-"
+			}
+			fmt.Fprintf(out, "| %s | %s | %s | %s |\n", file.Status, escapeTableCell(path), added, deleted)
+		}
+	}
+
+	fmt.Fprintf(out, "\n## Risk flags\n\n")
+	if len(brief.Flags) == 0 {
+		fmt.Fprintf(out, "None\n")
+		return
+	}
+	for _, flag := range brief.Flags {
+		fmt.Fprintf(out, "- `%s` %s: %s\n", flag.Rule, flag.Path, flag.Reason)
+	}
+}
+
+// escapeTableCell keeps a path containing "|" from splitting a table row.
+func escapeTableCell(text string) string {
+	return strings.ReplaceAll(text, "|", `\|`)
+}
