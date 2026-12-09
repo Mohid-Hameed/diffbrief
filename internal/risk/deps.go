@@ -12,16 +12,31 @@ type addedRequirement struct {
 	line string
 }
 
-// namesByLine returns, for each line of a manifest, the dependency it
-// declares, or "" when the line declares none.
-type namesByLine func(lines []string) []string
+// namesByLine returns, for each line of a manifest, the dependencies it
+// declares. Most formats declare one per line; an inline TOML array can
+// declare several.
+type namesByLine func(lines []string) [][]string
 
 var manifestParsers = map[string]namesByLine{
-	"go.mod":           goModNames,
-	"package.json":     packageJSONNames,
-	"requirements.txt": requirementsNames,
+	"go.mod":           onePerLine(goModNames),
+	"package.json":     onePerLine(packageJSONNames),
+	"requirements.txt": onePerLine(requirementsNames),
 	"pyproject.toml":   tomlNames,
 	"Cargo.toml":       tomlNames,
+}
+
+// onePerLine adapts a parser that reports at most one name per line ("" for
+// none).
+func onePerLine(parse func(lines []string) []string) namesByLine {
+	return func(lines []string) [][]string {
+		perLine := make([][]string, len(lines))
+		for index, name := range parse(lines) {
+			if name != "" {
+				perLine[index] = []string{name}
+			}
+		}
+		return perLine
+	}
 }
 
 func isManifest(filePath string) bool {
@@ -60,16 +75,27 @@ func addedRequirements(manifestPath, diff string) []addedRequirement {
 	}
 
 	existing := map[string]bool{}
-	for _, name := range parse(oldLines) {
-		if name != "" {
+	for _, names := range parse(oldLines) {
+		for _, name := range names {
 			existing[name] = true
 		}
 	}
 
 	var added []addedRequirement
-	for index, name := range parse(newLines) {
-		if name != "" && newIsAdded[index] && !existing[name] {
-			added = append(added, addedRequirement{name: name, line: strings.TrimSpace(newLines[index])})
+	for index, names := range parse(newLines) {
+		if !newIsAdded[index] {
+			continue
+		}
+		for _, name := range names {
+			if existing[name] {
+				continue
+			}
+			line := strings.TrimSpace(newLines[index])
+			if len(names) > 1 {
+				// The whole line would not say which entry is new.
+				line = name
+			}
+			added = append(added, addedRequirement{name: name, line: line})
 		}
 	}
 	return added
@@ -157,8 +183,8 @@ var (
 // tomlNames covers Cargo.toml and pyproject.toml: dependency tables
 // ([dependencies], [tool.poetry.dependencies], [dependencies.serde]) and the
 // PEP 621 arrays under [project] and [project.optional-dependencies].
-func tomlNames(lines []string) []string {
-	names := make([]string, len(lines))
+func tomlNames(lines []string) [][]string {
+	names := make([][]string, len(lines))
 	section := ""
 	inArray := false
 	for index, line := range lines {
@@ -167,7 +193,7 @@ func tomlNames(lines []string) []string {
 			section = strings.Trim(strings.SplitN(trimmed, "#", 2)[0], "[] \t")
 			parts := strings.Split(section, ".")
 			if len(parts) >= 2 && strings.HasSuffix(parts[len(parts)-2], "dependencies") {
-				names[index] = strings.Trim(parts[len(parts)-1], `"'`)
+				names[index] = []string{strings.Trim(parts[len(parts)-1], `"'`)}
 			}
 			continue
 		}
@@ -176,7 +202,7 @@ func tomlNames(lines []string) []string {
 			if strings.HasPrefix(trimmed, "]") {
 				inArray = false
 			} else if match := tomlQuotedFirst.FindStringSubmatch(trimmed); match != nil {
-				names[index] = pythonRequirementName(match[1])
+				names[index] = []string{pythonRequirementName(match[1])}
 			}
 			continue
 		}
@@ -190,13 +216,36 @@ func tomlNames(lines []string) []string {
 		switch {
 		case strings.HasSuffix(lastSegment, "dependencies") && section != "project.optional-dependencies":
 			if key[1] != "python" {
-				names[index] = strings.Trim(key[1], `"`)
+				names[index] = []string{strings.Trim(key[1], `"`)}
 			}
-		case strings.HasSuffix(trimmed, "[") &&
-			(section == "project" && key[1] == "dependencies" ||
-				section == "project.optional-dependencies" || section == "dependency-groups"):
-			inArray = true
+		case isPEP621Array(section, key[1]):
+			if strings.HasSuffix(trimmed, "[") {
+				inArray = true
+			} else {
+				names[index] = inlineArrayNames(trimmed)
+			}
 		}
+	}
+	return names
+}
+
+func isPEP621Array(section, key string) bool {
+	return section == "project" && key == "dependencies" ||
+		section == "project.optional-dependencies" || section == "dependency-groups"
+}
+
+var quotedString = regexp.MustCompile(`"([^"]+)"`)
+
+// inlineArrayNames reads the requirements of a one-line array such as
+// dependencies = ["click", "rich>=13"].
+func inlineArrayNames(line string) []string {
+	_, array, found := strings.Cut(line, "[")
+	if !found {
+		return nil
+	}
+	var names []string
+	for _, match := range quotedString.FindAllStringSubmatch(array, -1) {
+		names = append(names, pythonRequirementName(match[1]))
 	}
 	return names
 }
