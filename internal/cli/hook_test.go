@@ -26,6 +26,9 @@ func TestMain(m *testing.M) {
 			os.Exit(4)
 		}
 		fmt.Printf("hook saw %d files\n", doc.Totals.Files)
+	case "emit-unicode":
+		io.Copy(io.Discard, os.Stdin)
+		fmt.Print("héllo wörld ✓\n\t\"quoted\" тест\n")
 	case "fail":
 		fmt.Fprint(os.Stderr, "boom")
 		os.Exit(3)
@@ -94,6 +97,32 @@ func TestMissingHookCommandWarns(t *testing.T) {
 	_, stderr, code := runCLI(t, "--repo", repo, "--base", "base", "--hook", "no-such-diffbrief-hook")
 	if code != 0 || !strings.Contains(stderr, "warning") {
 		t.Errorf("exit %d stderr %q, want warning and exit 0", code, stderr)
+	}
+}
+
+func TestHookSplitsOnAnyWhitespaceRun(t *testing.T) {
+	repo := buildExampleRepo(t)
+	hook := hookArg(t, "summarize")
+	out, stderr, code := runCLI(t, "--repo", repo, "--base", "base", "--hook", " \t"+hook+" \t ")
+	if code != 0 || stderr != "" || !strings.Contains(out, "hook saw 6 files") {
+		t.Errorf("exit %d stderr %q out:\n%s", code, stderr, out)
+	}
+}
+
+func TestHookUnicodeAndQuotesSurviveJSONRoundTrip(t *testing.T) {
+	repo := buildExampleRepo(t)
+	out, _, code := runCLI(t, "--repo", repo, "--base", "base", "--format", "json", "--hook", hookArg(t, "emit-unicode"))
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	var brief struct {
+		HookOutput string `json:"hook_output"`
+	}
+	if err := json.Unmarshal([]byte(out), &brief); err != nil {
+		t.Fatal(err)
+	}
+	if want := "héllo wörld ✓\n\t\"quoted\" тест\n"; brief.HookOutput != want {
+		t.Errorf("hook_output = %q, want %q", brief.HookOutput, want)
 	}
 }
 

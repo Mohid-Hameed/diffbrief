@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,11 @@ func TestMain(m *testing.M) {
 		os.Exit(3)
 	case "sleep":
 		time.Sleep(time.Minute)
+	case "emit-bytes":
+		size, _ := strconv.Atoi(os.Getenv("HOOK_BYTES"))
+		os.Stdout.Write([]byte(strings.Repeat("a", size)))
+	case "emit-unicode":
+		os.Stdout.WriteString("héllo wörld ✓\n\tтест\n")
 	case "flood":
 		chunk := []byte(strings.Repeat("x", 1024))
 		for i := 0; i < 200; i++ {
