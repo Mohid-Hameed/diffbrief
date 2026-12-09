@@ -10,6 +10,7 @@ import (
 	"os"
 
 	"diffbrief/internal/cluster"
+	"diffbrief/internal/config"
 	"diffbrief/internal/gitx"
 	"diffbrief/internal/report"
 	"diffbrief/internal/risk"
@@ -99,9 +100,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1
 	}
+	cfg, err := config.Load(*repo, "")
+	if err != nil {
+		fmt.Fprintln(stderr, "diffbrief:", err)
+		return 1
+	}
+	threshold := cfg.CochangeThreshold
+	flags.Visit(func(set *flag.Flag) {
+		if set.Name == "cochange" {
+			threshold = *coChange
+		}
+	})
 	diffs := map[string]string{}
 	for _, file := range files {
-		if !risk.NeedsDiff(file) {
+		if !risk.NeedsDiffConfig(cfg, file) {
 			continue
 		}
 		diff, err := gitx.DiffFile(*repo, *base, *head, file.OldPath, file.Path)
@@ -116,8 +128,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1
 	}
-	riskFlags := risk.Check(files, diffs)
-	brief := report.NewBrief(*base+".."+*head, files, cluster.Build(files, history, *coChange), riskFlags)
+	riskFlags := risk.CheckConfig(cfg, files, diffs)
+	brief := report.NewBrief(*base+".."+*head, files, cluster.Build(files, history, threshold), riskFlags)
 	if err := emit(stdout, *outPath, brief, writeReport); err != nil {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1

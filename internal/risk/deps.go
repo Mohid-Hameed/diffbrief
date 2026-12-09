@@ -4,6 +4,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"diffbrief/internal/config"
 )
 
 // addedRequirement is a requirement line that a diff adds to a manifest.
@@ -39,9 +41,12 @@ func onePerLine(parse func(lines []string) []string) namesByLine {
 	}
 }
 
-func isManifest(filePath string) bool {
-	_, ok := manifestParsers[path.Base(filePath)]
-	return ok
+// isManifest reports whether the config lists the path as a manifest. A listed
+// file whose base name has no parser is skipped: there is no way to read its
+// requirements.
+func isManifest(cfg config.Config, filePath string) bool {
+	_, hasParser := manifestParsers[path.Base(filePath)]
+	return hasParser && config.MatchAny(cfg.Manifests, filePath)
 }
 
 // addedRequirements lists requirements that appear in the new version of a

@@ -38,7 +38,7 @@ func Default() Config {
 		},
 		SourceExtensions:  []string{".go", ".py", ".ts", ".js", ".rs", ".java"},
 		Manifests:         []string{"go.mod", "package.json", "requirements.txt", "pyproject.toml", "Cargo.toml"},
-		Sensitive:         []string{".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*secret*", "*credentials*"},
+		Sensitive:         []string{".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*secret*", "**/*secret*/**", "*credentials*", "**/*credentials*/**"},
 		CI:                []string{".github/workflows/**", ".circleci/**", ".gitlab-ci.yml", "Jenkinsfile"},
 		DisableRules:      []string{},
 		CochangeThreshold: 0.5,
