@@ -32,6 +32,14 @@ func TestMain(m *testing.M) {
 	case "emit-invalid-utf8":
 		io.Copy(io.Discard, os.Stdin)
 		os.Stdout.Write([]byte("bad \xff\xfe bytes\n"))
+	case "echo-stdin":
+		io.Copy(os.Stdout, os.Stdin)
+	case "print-dir":
+		wd, _ := os.Getwd()
+		fmt.Print(wd)
+	case "flood":
+		io.Copy(io.Discard, os.Stdin)
+		os.Stdout.Write([]byte(strings.Repeat("x", 200*1024)))
 	case "fail":
 		fmt.Fprint(os.Stderr, "boom")
 		os.Exit(3)
