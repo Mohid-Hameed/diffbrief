@@ -155,3 +155,23 @@ func TestDemoProgramPrintsCountfilesNotes(t *testing.T) {
 		t.Errorf("demo output lacks hook line:\n%s", out)
 	}
 }
+
+func TestDemoProgramHandlesStartDirectoryWithSpace(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaced := filepath.Join(t.TempDir(), "My Projects")
+	if err := os.Symlink(root, spaced); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	cmd := exec.Command("go", "run", "./examples/demo", "-history", "examples/agent-branch.history", "--", "--base", "base", "--hook", "go run ./examples/hooks/countfiles")
+	cmd.Dir = spaced
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("demo failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "hook: 6 files in") {
+		t.Errorf("demo output lacks hook line when started from a path with a space:\n%s", out)
+	}
+}
