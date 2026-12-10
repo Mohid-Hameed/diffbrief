@@ -29,6 +29,9 @@ func TestMain(m *testing.M) {
 	case "emit-unicode":
 		io.Copy(io.Discard, os.Stdin)
 		fmt.Print("héllo wörld ✓\n\t\"quoted\" тест\n")
+	case "emit-invalid-utf8":
+		io.Copy(io.Discard, os.Stdin)
+		os.Stdout.Write([]byte("bad \xff\xfe bytes\n"))
 	case "fail":
 		fmt.Fprint(os.Stderr, "boom")
 		os.Exit(3)
