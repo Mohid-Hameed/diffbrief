@@ -3,15 +3,19 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"time"
 
 	"diffbrief/internal/cluster"
 	"diffbrief/internal/config"
 	"diffbrief/internal/gitx"
+	"diffbrief/internal/hook"
 	"diffbrief/internal/report"
 	"diffbrief/internal/risk"
 )
@@ -20,6 +24,7 @@ const version = "0.1.0-dev"
 
 const usage = `usage: diffbrief [--repo DIR] --base REF [--head REF] [--history N] [--cochange J]
                   [--config FILE] [--fail-on-risk] [--format text|md|json] [--out FILE]
+                  [--hook "CMD ARGS"] [--hook-timeout DURATION]
        diffbrief --version
 
 Turn a git range into a short review brief.
@@ -43,6 +48,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	failOnRisk := flags.Bool("fail-on-risk", false, "exit with code 1 when any risk flag fires")
 	format := flags.String("format", "text", "report format: text, md or json")
 	outPath := flags.String("out", "", "write the report to FILE instead of stdout")
+	hookCommand := flags.String("hook", "", "command (split on whitespace, no shell) that receives the brief JSON on stdin and adds notes")
+	hookTimeout := flags.Duration("hook-timeout", 30*time.Second, "time limit for the --hook command")
 	showVersion := flags.Bool("version", false, "print the version and exit")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -82,6 +89,18 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	hookArgv := strings.Fields(*hookCommand)
+	if flagWasSet(flags, "hook") && len(hookArgv) == 0 {
+		fmt.Fprintln(stderr, "diffbrief: --hook must not be empty")
+		flags.Usage()
+		return 2
+	}
+	if *hookTimeout <= 0 {
+		fmt.Fprintln(stderr, "diffbrief: --hook-timeout must be positive")
+		flags.Usage()
+		return 2
+	}
+
 	var writeReport func(io.Writer, report.Brief) error
 	switch *format {
 	case "text":
@@ -107,11 +126,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	threshold := cfg.CochangeThreshold
-	flags.Visit(func(set *flag.Flag) {
-		if set.Name == "cochange" {
-			threshold = *coChange
-		}
-	})
+	if flagWasSet(flags, "cochange") {
+		threshold = *coChange
+	}
 	files, ignored := dropIgnored(cfg, files)
 	diffs := map[string]string{}
 	for _, file := range files {
@@ -133,6 +150,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	riskFlags := risk.CheckConfig(cfg, files, diffs)
 	brief := report.NewBrief(*base+".."+*head, files, cluster.Build(files, history, threshold), riskFlags)
 	brief.Totals.Ignored = ignored
+	if len(hookArgv) > 0 {
+		brief.HookOutput = runHook(*repo, hookArgv, *hookTimeout, brief, stderr)
+	}
 	if err := emit(stdout, *outPath, brief, writeReport); err != nil {
 		fmt.Fprintln(stderr, "diffbrief:", err)
 		return 1
@@ -141,6 +161,34 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func flagWasSet(flags *flag.FlagSet, name string) bool {
+	found := false
+	flags.Visit(func(set *flag.Flag) {
+		if set.Name == name {
+			found = true
+		}
+	})
+	return found
+}
+
+// runHook feeds the brief as JSON to the hook command. A hook failure is
+// only a warning: the brief is still useful without the notes.
+func runHook(repo string, argv []string, timeout time.Duration, brief report.Brief, stderr io.Writer) string {
+	var input bytes.Buffer
+	if err := report.WriteJSON(&input, brief); err != nil {
+		fmt.Fprintln(stderr, "diffbrief: warning: hook skipped:", err)
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	output, err := hook.Run(ctx, argv, repo, input.Bytes())
+	if err != nil {
+		fmt.Fprintln(stderr, "diffbrief: warning:", err)
+		return ""
+	}
+	return output
 }
 
 // dropIgnored removes files matching the config's ignore patterns and returns

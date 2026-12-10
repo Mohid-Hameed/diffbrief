@@ -64,5 +64,6 @@
       "path": ".env",
       "reason": "looks like a secrets file"
     }
-  ]
+  ],
+  "hook_output": ""
 }

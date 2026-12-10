@@ -34,10 +34,12 @@ func WriteMarkdown(out io.Writer, brief Brief) {
 	fmt.Fprintf(out, "\n## Risk flags\n\n")
 	if len(brief.Flags) == 0 {
 		fmt.Fprintf(out, "None\n")
-		return
 	}
 	for _, flag := range brief.Flags {
 		fmt.Fprintf(out, "- `%s` %s: %s\n", flag.Rule, flag.Path, flag.Reason)
+	}
+	if notes := strings.TrimSpace(brief.HookOutput); notes != "" {
+		fmt.Fprintf(out, "\n## Notes from hook\n\n%s\n", notes)
 	}
 }
 

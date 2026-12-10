@@ -24,6 +24,8 @@ type Brief struct {
 	Totals   Totals
 	Clusters []cluster.Cluster
 	Flags    []risk.Flag
+	// HookOutput is the stdout of the optional hook command; empty when no hook ran or it failed.
+	HookOutput string
 }
 
 // NewBrief builds a Brief and computes its totals from files.

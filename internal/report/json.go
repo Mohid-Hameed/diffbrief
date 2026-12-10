@@ -14,6 +14,8 @@ type jsonBrief struct {
 	Totals   jsonTotals    `json:"totals"`
 	Clusters []jsonCluster `json:"clusters"`
 	Flags    []jsonFlag    `json:"flags"`
+	// HookOutput is always written, as "" when no hook ran, so consumers can rely on the key.
+	HookOutput string `json:"hook_output"`
 }
 
 type jsonTotals struct {
@@ -58,11 +60,12 @@ type jsonFlag struct {
 // Empty lists are written as [] rather than null.
 func WriteJSON(out io.Writer, brief Brief) error {
 	doc := jsonBrief{
-		Version:  jsonVersion,
-		Range:    brief.Range,
-		Totals:   jsonTotals(brief.Totals),
-		Clusters: make([]jsonCluster, 0, len(brief.Clusters)),
-		Flags:    make([]jsonFlag, 0, len(brief.Flags)),
+		Version:    jsonVersion,
+		Range:      brief.Range,
+		Totals:     jsonTotals(brief.Totals),
+		Clusters:   make([]jsonCluster, 0, len(brief.Clusters)),
+		Flags:      make([]jsonFlag, 0, len(brief.Flags)),
+		HookOutput: brief.HookOutput,
 	}
 	for _, group := range brief.Clusters {
 		entry := jsonCluster{
